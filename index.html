@@ -220,8 +220,12 @@
                 <table id="poda-table" data-sheet="Poda">
                     <thead>
                         <tr>
-                            <th>Acciones</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th>
-                            <th>Trabajo realizado por</th><th>Podado</th><th>Fecha de Registro</th>
+                            <th>Acciones</th>
+                            <th>Nº Parcela</th>
+                            <th>Nombre Parcela</th>
+                            <th>Trabajo realizado por</th>
+                            <th>Podado</th>
+                            <th>Fecha de Registro</th>
                         </tr>
                     </thead>
                     <tbody></tbody>
@@ -289,21 +293,21 @@
     var emergencyTimer = null;
     var pdfReady = false;
 
-    /* Excel Parcelas actual (sin Link ni Recinto):
+    /* Excel Parcelas actual:
        0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Poligono | 4 Nº Parcela
-       5 Nombre | 6 Tipo de cultivo | 7 Variedad
-       En pantalla: Recinto = Nombre (5), Variedad = Variedad (7)
+       5 Link | 6 Nombre | 7 Tipo de cultivo | 8 Variedad
+       Web: Recinto = Nombre (6), Variedad = Variedad (8)
     */
     var PARCELAS_EXCEL_MAP = {
-        'recinto': 5,
-        'tipo de cultivo': 6,
+        'recinto': 6,
+        'tipo de cultivo': 7,
         'comunidad': 0,
         'provincia': 1,
         'municipio': 2,
         'nº polígono': 3,
         'nº poligono': 3,
         'nº parcela': 4,
-        'variedad': 7
+        'variedad': 8
     };
 
     function $(id) { return document.getElementById(id); }
@@ -377,7 +381,6 @@
                 try { xhr.abort(); } catch (e) {}
                 reject(new Error('timeout'));
             }, timeoutMs || 8000);
-
             var xhr = new XMLHttpRequest();
             xhr.open('GET', url, true);
             xhr.onload = function () {
@@ -387,9 +390,7 @@
                 if (xhr.status >= 200 && xhr.status < 300) {
                     try { resolve(JSON.parse(xhr.responseText)); }
                     catch (e) { reject(new Error('JSON inválido')); }
-                } else {
-                    reject(new Error('HTTP ' + xhr.status));
-                }
+                } else reject(new Error('HTTP ' + xhr.status));
             };
             xhr.onerror = function () {
                 if (done) return;
@@ -408,16 +409,11 @@
         $('loading-text').style.display = 'block';
         $('loading-text').textContent = 'Conectando con Google Sheets...';
         $('load-error').style.display = 'none';
-
         if (emergencyTimer) clearTimeout(emergencyTimer);
         emergencyTimer = setTimeout(function () {
-            if (!loadFinished) {
-                showLoadError('La carga está tardando demasiado. Pulsa Reintentar o Entrar sin datos.');
-            }
+            if (!loadFinished) showLoadError('La carga está tardando demasiado. Pulsa Reintentar o Entrar sin datos.');
         }, 10000);
-
-        var url = WEB_APP_URL + '?t=' + Date.now();
-        fetchJson(url, 8000).then(function (data) {
+        fetchJson(WEB_APP_URL + '?t=' + Date.now(), 8000).then(function (data) {
             $('loading-text').textContent = 'Procesando datos...';
             processData(data);
             hideLoading();
@@ -453,9 +449,7 @@
         };
 
         var parcelasRaw = (parcelaKey && data[parcelaKey]) ? data[parcelaKey] : [];
-        var parcelasData = parcelasRaw.length > 1 ? parcelasRaw.slice(1) : [];
-
-        populateTable('parcelas-table', parcelasData);
+        populateTable('parcelas-table', parcelasRaw.length > 1 ? parcelasRaw.slice(1) : []);
         populateTable('laboreos-table', laboreoKey && data[laboreoKey] ? data[laboreoKey].slice(1) : []);
         populateTable('poda-table', podaKey && data[podaKey] ? data[podaKey].slice(1) : []);
         populateTable('tratamientos-table', tratamientoKey && data[tratamientoKey] ? data[tratamientoKey].slice(1) : []);
@@ -561,7 +555,6 @@
         var tbody = table.querySelector('tbody');
         var empty = tbody.querySelector('[colspan]');
         if (empty) empty.closest('tr').remove();
-
         var headers = Array.from(table.querySelectorAll('th'));
         var sheetName = table.getAttribute('data-sheet');
         var dataHeaders = headers.slice(1);
@@ -619,13 +612,12 @@
                 return '';
             });
         }
-        // 8 columnas: 0..7
-        var values = ['', '', '', '', '', '', '', ''];
+        var values = ['', '', '', '', '', '', '', '', ''];
         tds.forEach(function (td) {
             var col = parseInt(td.dataset.col || '0', 10);
             if (!col) return;
             var excelIdx = col - 1;
-            if (excelIdx < 0 || excelIdx > 7) return;
+            if (excelIdx < 0 || excelIdx > 8) return;
             var input = td.querySelector('input[type="text"]');
             var select = td.querySelector('select');
             var value = '';
@@ -742,10 +734,13 @@
         var icon = t.closest && t.closest('.btn-icon');
         if (icon) {
             var tr = icon.closest('tr');
+            var table = tr.closest('table');
+            var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
+            var isParcelas = table.id === 'parcelas-table';
+
             if (icon.classList.contains('edit')) { toggleEditRow(tr); return; }
+
             if (icon.classList.contains('save')) {
-                var table = tr.closest('table');
-                var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
                 if (!tr.querySelector('[data-row]')) {
                     var values = collectValuesInExcelOrder(tr, table.id);
                     exitEditMode(tr);
@@ -757,28 +752,33 @@
                                 if (td.dataset.col) td.dataset.row = newRow;
                             });
                         }
+                        if (isParcelas) setTimeout(function () { loadDataFromExcel(); }, 400);
                     });
                 } else {
                     exitEditMode(tr);
                     showSaving();
+                    var pending = [];
                     tr.querySelectorAll('input[type="text"]').forEach(function (input) {
                         var td = input.closest('td');
                         if (td && td.dataset.row && td.dataset.col) {
-                            sendUpdate(sheet, td.dataset.row, td.dataset.col, input.value);
+                            pending.push(sendUpdate(sheet, td.dataset.row, td.dataset.col, input.value));
                         }
+                    });
+                    Promise.all(pending).then(function () {
+                        if (isParcelas) setTimeout(function () { loadDataFromExcel(); }, 400);
                     });
                 }
                 return;
             }
+
             if (icon.classList.contains('delete')) {
                 if (!confirm('¿Eliminar este registro?')) return;
-                var table2 = tr.closest('table');
-                var sheet2 = realSheetNames[table2.id] || table2.getAttribute('data-sheet');
                 var td = tr.querySelector('[data-row]');
                 if (!td || !td.dataset.row) { tr.remove(); return; }
                 showSaving();
-                sendToSheet({ action: 'delete', sheet: sheet2, row: parseInt(td.dataset.row, 10) }).then(function () {
+                sendToSheet({ action: 'delete', sheet: sheet, row: parseInt(td.dataset.row, 10) }).then(function () {
                     tr.remove();
+                    if (isParcelas) setTimeout(function () { loadDataFromExcel(); }, 400);
                 });
                 return;
             }
@@ -861,7 +861,11 @@
             if (td && td.dataset.row && td.dataset.col) {
                 var table = t.closest('table');
                 var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
-                sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value);
+                sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value).then(function () {
+                    if (table.id === 'parcelas-table') {
+                        setTimeout(function () { loadDataFromExcel(); }, 500);
+                    }
+                });
                 showSaving();
             }
         }
