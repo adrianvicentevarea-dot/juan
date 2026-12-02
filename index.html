@@ -104,6 +104,36 @@
         .trabajo-container { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
         #load-error { display: none; text-align: center; max-width: 420px; padding: 0 20px; }
         #load-error p { margin-bottom: 12px; color: #fca5a5; font-size: 1rem; }
+
+        /* Checkbox de selección */
+        .row-check {
+            width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer;
+            flex-shrink: 0;
+        }
+        tr.row-selected { background-color: rgba(16, 185, 129, 0.12); }
+
+        /* Barra flotante de borrado múltiple */
+        #bulk-bar {
+            display: none;
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e293b;
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 12px 18px;
+            box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+            z-index: 10000;
+            align-items: center;
+            gap: 14px;
+            flex-wrap: wrap;
+            max-width: calc(100% - 30px);
+        }
+        #bulk-bar.visible { display: flex; }
+        #bulk-bar .bulk-text { color: var(--text-main); font-weight: 600; font-size: 0.95rem; }
+        #bulk-bar .bulk-count { color: var(--primary); font-weight: 800; }
+        #bulk-bar .btn { white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -117,6 +147,13 @@
     </div>
 </div>
 <div id="saving-msg" class="saving-msg">Guardado ✓</div>
+
+<!-- Barra flotante selección múltiple -->
+<div id="bulk-bar">
+    <span class="bulk-text">¿Quieres eliminar <span class="bulk-count" id="bulk-count">0</span> fila(s) marcada(s)?</span>
+    <button class="btn btn-danger" type="button" id="btn-bulk-delete">🗑️ Eliminar seleccionadas</button>
+    <button class="btn btn-home" type="button" id="btn-bulk-cancel">Cancelar</button>
+</div>
 
 <div class="container">
     <div id="view-home" class="view-section">
@@ -164,6 +201,7 @@
                 <table id="parcelas-table" data-sheet="Identificación de Parcelas">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Acciones</th>
                             <th>Recinto</th>
                             <th>Tipo de cultivo</th>
@@ -195,6 +233,7 @@
                 <table id="laboreos-table" data-sheet="Laboreos">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Acciones</th><th>Comunidad</th><th>Provincia</th><th>Municipio</th>
                             <th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th><th>Tipo de cultivo</th>
                             <th>Tipo de trabajo realizado</th><th>Trabajo realizado por</th><th>Laboreo</th><th>Fecha de Registro</th>
@@ -220,6 +259,7 @@
                 <table id="poda-table" data-sheet="Poda">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Acciones</th>
                             <th>Nº Parcela</th>
                             <th>Nombre Parcela</th>
@@ -248,6 +288,7 @@
                 <table id="tratamientos-table" data-sheet="Tratamientos">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Acciones</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th>
                             <th>Tratamientos realizados</th><th>Trabajo realizado por</th><th>Tratamientos</th><th>Fecha de Registro</th>
                         </tr>
@@ -272,6 +313,7 @@
                 <table id="recoleccion-table" data-sheet="Recolección">
                     <thead>
                         <tr>
+                            <th></th>
                             <th>Acciones</th><th>Nº Polígono</th><th>Nº Parcela</th><th>Nombre Parcela</th>
                             <th>Variedad</th><th>Kilos</th><th>Trabajo realizado por</th><th>Recolección</th><th>Fecha de Registro</th>
                         </tr>
@@ -293,11 +335,6 @@
     var emergencyTimer = null;
     var pdfReady = false;
 
-    /* Excel Parcelas actual:
-       0 Comunidad | 1 Provincia | 2 Municipio | 3 Nº Poligono | 4 Nº Parcela
-       5 Link | 6 Nombre | 7 Tipo de cultivo | 8 Variedad
-       Web: Recinto = Nombre (6), Variedad = Variedad (8)
-    */
     var PARCELAS_EXCEL_MAP = {
         'recinto': 6,
         'tipo de cultivo': 7,
@@ -340,6 +377,74 @@
     function forceEnterApp() {
         hideLoading();
         switchView('home');
+    }
+
+    /* ===== Selección múltiple ===== */
+    function updateBulkBar() {
+        var checks = document.querySelectorAll('tr:not([data-new]) .row-check:checked');
+        var n = checks.length;
+        var bar = $('bulk-bar');
+        $('bulk-count').textContent = n;
+        if (n > 0) bar.classList.add('visible');
+        else bar.classList.remove('visible');
+    }
+
+    function clearAllChecks() {
+        document.querySelectorAll('.row-check').forEach(function (c) {
+            c.checked = false;
+            var tr = c.closest('tr');
+            if (tr) tr.classList.remove('row-selected');
+        });
+        updateBulkBar();
+    }
+
+    function getSelectedRows() {
+        var items = [];
+        document.querySelectorAll('.row-check:checked').forEach(function (c) {
+            var tr = c.closest('tr');
+            if (!tr) return;
+            var table = tr.closest('table');
+            if (!table) return;
+            var td = tr.querySelector('[data-row]');
+            var row = td ? parseInt(td.dataset.row, 10) : null;
+            items.push({ tr: tr, table: table, row: row, sheet: realSheetNames[table.id] || table.getAttribute('data-sheet') });
+        });
+        return items;
+    }
+
+    async function bulkDeleteSelected() {
+        var items = getSelectedRows();
+        var n = items.length;
+        if (n === 0) return;
+
+        var ok = confirm(
+            '¿Está seguro de que quiere eliminar ' + n + ' fila' + (n === 1 ? '' : 's') + ' marcada' + (n === 1 ? '' : 's') + '?\n\n' +
+            'Esta acción no se puede deshacer.'
+        );
+        if (!ok) return;
+
+        showSaving();
+        // Borrar de mayor número de fila a menor (mismo sheet) para no desplazar índices
+        items.sort(function (a, b) {
+            var sa = a.sheet || '';
+            var sb = b.sheet || '';
+            if (sa !== sb) return sa < sb ? -1 : 1;
+            return (b.row || 0) - (a.row || 0);
+        });
+
+        var anyParcelas = false;
+        for (var i = 0; i < items.length; i++) {
+            var it = items[i];
+            if (it.table.id === 'parcelas-table') anyParcelas = true;
+            if (it.row) {
+                await sendToSheet({ action: 'delete', sheet: it.sheet, row: it.row });
+            }
+            it.tr.remove();
+        }
+        clearAllChecks();
+        if (anyParcelas) {
+            setTimeout(function () { loadDataFromExcel(); }, 400);
+        }
     }
 
     function exitEditMode(tr) {
@@ -404,6 +509,7 @@
 
     function loadDataFromExcel() {
         loadFinished = false;
+        clearAllChecks();
         $('loading-overlay').style.display = 'flex';
         $('load-spinner').style.display = 'block';
         $('loading-text').style.display = 'block';
@@ -471,7 +577,8 @@
         tbody.innerHTML = '';
         var headers = Array.from(table.querySelectorAll('th'));
         var sheetName = table.getAttribute('data-sheet');
-        var dataHeaders = headers.slice(1);
+        // headers: [checkbox vacío, Acciones, ...datos]
+        var dataHeaders = headers.slice(2);
         var isParcelas = tableId === 'parcelas-table';
 
         if (!rowsData || rowsData.length === 0) {
@@ -485,7 +592,9 @@
             if (allEmpty) return;
 
             var excelRow = rowIndex + 2;
-            var html = '<td><div class="action-cell">' +
+            var html =
+                '<td style="width:36px;text-align:center;"><input type="checkbox" class="row-check" title="Seleccionar fila"></td>' +
+                '<td><div class="action-cell">' +
                 '<button class="btn-icon edit" type="button">✏️</button>' +
                 '<button class="btn-icon save" style="display:none;" type="button">💾</button>' +
                 '<button class="btn-icon delete" type="button">🗑️</button>' +
@@ -536,6 +645,7 @@
             tr.innerHTML = html;
             tbody.appendChild(tr);
         });
+        updateBulkBar();
     }
 
     function renderDatesHTML(raw) {
@@ -557,10 +667,12 @@
         if (empty) empty.closest('tr').remove();
         var headers = Array.from(table.querySelectorAll('th'));
         var sheetName = table.getAttribute('data-sheet');
-        var dataHeaders = headers.slice(1);
+        var dataHeaders = headers.slice(2);
         var isParcelas = tableId === 'parcelas-table';
 
-        var html = '<td><div class="action-cell">' +
+        var html =
+            '<td style="width:36px;text-align:center;"><input type="checkbox" class="row-check" title="Seleccionar fila"></td>' +
+            '<td><div class="action-cell">' +
             '<button class="btn-icon edit" style="display:none;" type="button">✏️</button>' +
             '<button class="btn-icon save" style="display:inline-flex;background-color:#10b981;" type="button">💾</button>' +
             '<button class="btn-icon delete" type="button">🗑️</button>' +
@@ -594,13 +706,14 @@
 
         var tr = document.createElement('tr');
         tr.classList.add('editing');
+        tr.dataset.new = '1';
         tr.innerHTML = html;
         tbody.appendChild(tr);
         tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     function collectValuesInExcelOrder(tr, tableId) {
-        var tds = Array.from(tr.querySelectorAll('td')).slice(1);
+        var tds = Array.from(tr.querySelectorAll('td')).slice(2); // saltar checkbox + acciones
         if (tableId !== 'parcelas-table') {
             return tds.map(function (td) {
                 var input = td.querySelector('input[type="text"]');
@@ -654,6 +767,7 @@
             sessionStorage.setItem('activeView', name);
             window.scrollTo(0, 0);
         }
+        updateBulkBar();
     }
 
     function loadPdfLibs(cb) {
@@ -685,14 +799,13 @@
                 doc.setFontSize(12);
                 doc.text('Hoja: ' + name, 14, y);
                 y += 6;
-                var headers = Array.from(table.querySelectorAll('thead th')).slice(1).map(function (th) { return th.innerText; });
+                var headers = Array.from(table.querySelectorAll('thead th')).slice(2).map(function (th) { return th.innerText; });
                 var rows = [];
                 table.querySelectorAll('tbody tr').forEach(function (tr) {
                     if (tr.querySelector('[colspan]')) return;
                     var row = [];
-                    tr.querySelectorAll('td').forEach(function (td, i) {
-                        if (i === 0) return;
-                        var input = td.querySelector('input');
+                    Array.from(tr.querySelectorAll('td')).slice(2).forEach(function (td) {
+                        var input = td.querySelector('input[type="text"]');
                         var select = td.querySelector('select');
                         var dates = td.querySelectorAll('.date-text');
                         if (input && input.style.display !== 'none') row.push(input.value);
@@ -714,11 +827,54 @@
         });
     }
 
+    document.addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.classList && t.classList.contains('row-check')) {
+            var tr = t.closest('tr');
+            if (tr) {
+                if (t.checked) tr.classList.add('row-selected');
+                else tr.classList.remove('row-selected');
+            }
+            updateBulkBar();
+            return;
+        }
+        if (t.tagName === 'SELECT' && t.closest('.trabajo-container')) {
+            var container = t.closest('.trabajo-container');
+            var input = container.querySelector('input[type="text"]');
+            if (t.value === '__custom__') {
+                input.style.display = 'block';
+                input.focus();
+            } else {
+                input.style.display = 'none';
+                input.value = '';
+                var td = t.closest('td');
+                if (td && td.dataset.row) {
+                    var table = t.closest('table');
+                    var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
+                    sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value);
+                    showSaving();
+                }
+            }
+            return;
+        }
+        if (t.tagName === 'SELECT') {
+            var td2 = t.closest('td');
+            if (td2 && td2.dataset.row) {
+                var table2 = t.closest('table');
+                var sheet2 = realSheetNames[table2.id] || table2.getAttribute('data-sheet');
+                sendUpdate(sheet2, td2.dataset.row, td2.dataset.col, t.value);
+                showSaving();
+            }
+        }
+    });
+
     document.addEventListener('click', function (e) {
         var t = e.target;
         if (t.id === 'btn-retry') { loadDataFromExcel(); return; }
         if (t.id === 'btn-skip') { forceEnterApp(); return; }
         if (t.id === 'btn-pdf') { descargarPDF(); return; }
+        if (t.id === 'btn-bulk-delete') { bulkDeleteSelected(); return; }
+        if (t.id === 'btn-bulk-cancel') { clearAllChecks(); return; }
         if (t.id === 'btn-reset') {
             if (!confirm('¿Vaciar las columnas de trabajo?\n\nLos datos de las parcelas se mantendrán.')) return;
             showSaving();
@@ -748,9 +904,10 @@
                     sendToSheet({ action: 'append', sheet: sheet, values: values }).then(function (result) {
                         var newRow = result && result.newRow ? result.newRow : null;
                         if (newRow) {
-                            Array.from(tr.querySelectorAll('td')).slice(1).forEach(function (td) {
+                            Array.from(tr.querySelectorAll('td')).slice(2).forEach(function (td) {
                                 if (td.dataset.col) td.dataset.row = newRow;
                             });
+                            delete tr.dataset.new;
                         }
                         if (isParcelas) setTimeout(function () { loadDataFromExcel(); }, 400);
                     });
@@ -774,10 +931,11 @@
             if (icon.classList.contains('delete')) {
                 if (!confirm('¿Eliminar este registro?')) return;
                 var td = tr.querySelector('[data-row]');
-                if (!td || !td.dataset.row) { tr.remove(); return; }
+                if (!td || !td.dataset.row) { tr.remove(); updateBulkBar(); return; }
                 showSaving();
                 sendToSheet({ action: 'delete', sheet: sheet, row: parseInt(td.dataset.row, 10) }).then(function () {
                     tr.remove();
+                    updateBulkBar();
                     if (isParcelas) setTimeout(function () { loadDataFromExcel(); }, 400);
                 });
                 return;
@@ -817,38 +975,6 @@
                 var table4 = td4.closest('table');
                 var sheet4 = realSheetNames[table4.id] || table4.getAttribute('data-sheet');
                 sendUpdate(sheet4, td4.dataset.row, td4.dataset.col, dates4.join(', '));
-                showSaving();
-            }
-        }
-    });
-
-    document.addEventListener('change', function (e) {
-        var t = e.target;
-        if (t.tagName === 'SELECT' && t.closest('.trabajo-container')) {
-            var container = t.closest('.trabajo-container');
-            var input = container.querySelector('input[type="text"]');
-            if (t.value === '__custom__') {
-                input.style.display = 'block';
-                input.focus();
-            } else {
-                input.style.display = 'none';
-                input.value = '';
-                var td = t.closest('td');
-                if (td && td.dataset.row) {
-                    var table = t.closest('table');
-                    var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
-                    sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value);
-                    showSaving();
-                }
-            }
-            return;
-        }
-        if (t.tagName === 'SELECT') {
-            var td = t.closest('td');
-            if (td && td.dataset.row) {
-                var table = t.closest('table');
-                var sheet = realSheetNames[table.id] || table.getAttribute('data-sheet');
-                sendUpdate(sheet, td.dataset.row, td.dataset.col, t.value);
                 showSaving();
             }
         }
