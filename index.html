@@ -19,9 +19,14 @@ body{background:var(--bg-dark);color:var(--text-main);min-height:100vh;padding:1
 .view-section{display:none}.view-section.active{display:block}
 .home-header{background:var(--primary);color:#fff;padding:16px 20px;border-radius:8px;text-align:center;font-size:1.4rem;font-weight:bold;margin-bottom:20px}
 .menu-grid{display:flex;flex-direction:column;gap:12px;margin-bottom:24px}
-.menu-card{background:#fff;color:#1e293b;padding:24px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 3px 6px rgba(0,0,0,.15);min-height:110px}
-.menu-card-info h3{font-size:1.3rem;font-weight:800;margin-bottom:4px;color:#0f172a}
-.menu-card-info p{font-size:.95rem;color:#0f172a;font-weight:700}
+.menu-card{background:#fff;color:#1e293b;padding:24px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;box-shadow:0 3px 6px rgba(0,0,0,.15);min-height:110px;position:relative;overflow:hidden;background-size:cover;background-position:center}
+.menu-card.has-img{color:#fff;min-height:140px}
+.menu-card.has-img::before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(15,23,42,.82) 0%,rgba(15,23,42,.55) 55%,rgba(15,23,42,.25) 100%);z-index:0}
+.menu-card.has-img .menu-card-info,.menu-card.has-img .menu-card-emoji{position:relative;z-index:1}
+.menu-card-info h3{font-size:1.3rem;font-weight:800;margin-bottom:4px;color:inherit}
+.menu-card-info p{font-size:.95rem;color:inherit;font-weight:700;opacity:.95}
+.menu-card-laboreos{background-image:url('https://raw.githubusercontent.com/adrianvicentevarea-dot/parcelas/main/WhatsApp%20Image%202026-09-09%20at%2012.36.51.jpeg')}
+.menu-card-recoleccion{background-image:url('https://raw.githubusercontent.com/adrianvicentevarea-dot/parcelas/main/WhatsApp%20Image%202026-09-08%20at%2021.31.29.jpeg')}
 .home-actions{display:flex;flex-direction:column;gap:12px}
 @media(min-width:600px){.home-actions{flex-direction:row}}
 .home-actions .btn{width:100%;justify-content:center;padding:14px;font-size:1rem}
@@ -84,10 +89,10 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     <div style="margin-bottom:16px;font-weight:600;color:var(--text-muted)">Opciones Principales</div>
     <div class="menu-grid">
       <div class="menu-card" data-view="parcelas"><div class="menu-card-info"><h3>Parcelas</h3><p>Identificación y control de parcelas</p></div><div style="font-size:1.8rem">📍</div></div>
-      <div class="menu-card" data-view="laboreos"><div class="menu-card-info"><h3>Laboreos</h3><p>Gestión de trabajos de laboreo</p></div><div style="font-size:1.8rem">🚜</div></div>
+      <div class="menu-card has-img menu-card-laboreos" data-view="laboreos"><div class="menu-card-info"><h3>Laboreos</h3><p>Gestión de trabajos de laboreo</p></div><div class="menu-card-emoji" style="font-size:1.8rem">🚜</div></div>
       <div class="menu-card" data-view="poda"><div class="menu-card-info"><h3>Poda</h3><p>Registros y control de poda</p></div><div style="font-size:1.8rem">✂️</div></div>
       <div class="menu-card" data-view="tratamientos"><div class="menu-card-info"><h3>Tratamientos</h3><p>Control de tratamientos aplicados</p></div><div style="font-size:1.8rem">🧪</div></div>
-      <div class="menu-card" data-view="recoleccion"><div class="menu-card-info"><h3>Tareas / Recolección</h3><p>Control de tareas y kilos cosechados</p></div><div style="font-size:1.8rem">📦</div></div>
+      <div class="menu-card has-img menu-card-recoleccion" data-view="recoleccion"><div class="menu-card-info"><h3>Tareas / Recolección</h3><p>Control de tareas y kilos cosechados</p></div><div class="menu-card-emoji" style="font-size:1.8rem">📦</div></div>
     </div>
     <div class="home-actions">
       <button class="btn btn-blue" type="button" id="btn-pdf">📄 Descargar Excel en PDF</button>
@@ -150,6 +155,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         <table id="poda-table" data-sheet="Poda">
           <thead><tr>
             <th>Acciones</th>
+            <th>Nº Polígono</th>
             <th>Nº Parcela</th>
             <th>Nombre Parcela</th>
             <th>Trabajo realizado por</th>
@@ -213,7 +219,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
 (function () {
   'use strict';
 
-  var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzgabTsSuClqMq2Vt0UqwVpCfLO4LSCcekt4PBSSFLAGnlyQbVVdy99pQSJ_x47i1yOcg/exec';
+  var WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbw558TS9CgfEbjo-LUHDfdDCdN7EjRIxtvbKc8thn-KVytgwp6jPP7oFPkPUioeWBay/exec';
   var realSheetNames = {};
   var loadFinished = false;
   var emergencyTimer = null;
@@ -235,14 +241,17 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     'variedad': 8
   };
   // Laboreos Excel: 0 Mun,1 Prov,2 Pol,3 Par,4 Nombre,5 Tipo,6 TipoTrab,7 TrabPor,8 Laboreo,9 Fecha
+  // NO se copia Comunidad (índice 0 de Parcelas)
   var LABOREOS_EXCEL_MAP = {
     'municipio': 0, 'provincia': 1, 'nº polígono': 2, 'nº poligono': 2,
     'nº parcela': 3, 'nombre parcela': 4, 'tipo de cultivo': 5,
     'tipo de trabajo realizado': 6, 'trabajo realizado por': 7, 'fecha de registro': 9
   };
-  // Poda Excel: 0 Par,1 Nombre,2 TrabPor,3 Podado,4 Fecha
+  // Poda Excel: 0 Pol,1 Par,2 Nombre,3 TrabPor,4 Podado,5 Fecha
   var PODA_EXCEL_MAP = {
-    'nº parcela': 0, 'nombre parcela': 1, 'trabajo realizado por': 2, 'fecha de registro': 4
+    'nº polígono': 0, 'nº poligono': 0,
+    'nº parcela': 1, 'nombre parcela': 2,
+    'trabajo realizado por': 3, 'fecha de registro': 5
   };
   // Tratamientos Excel: 0 Pol,1 Par,2 Nombre,3 TratReal,4 TrabPor,5 Tratamientos,6 Fecha
   var TRATAMIENTOS_EXCEL_MAP = {
@@ -576,6 +585,102 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     });
   }
 
+  // Índice de parcelas para sincronizar solo los campos que corresponden
+  // Parcelas: 0 Com,1 Prov,2 Mun,3 Pol,4 Par,5 Link,6 Nombre,7 Tipo,8 Variedad
+  var parcelsByPolPar = {};
+
+  function buildParcelsIndex(rows) {
+    parcelsByPolPar = {};
+    (rows || []).forEach(function (r) {
+      if (!r || !r.length) return;
+      var pol = String(r[3] != null ? r[3] : '').trim();
+      var par = String(r[4] != null ? r[4] : '').trim();
+      if (!pol && !par) return;
+      parcelsByPolPar[pol + '||' + par] = {
+        comunidad: r[0] != null ? r[0] : '',
+        provincia: r[1] != null ? r[1] : '',
+        municipio: r[2] != null ? r[2] : '',
+        poligono: pol,
+        parcela: par,
+        nombre: r[6] != null ? r[6] : '',
+        tipo: r[7] != null ? r[7] : '',
+        variedad: r[8] != null ? r[8] : ''
+      };
+    });
+  }
+
+  function findParcel(pol, par) {
+    return parcelsByPolPar[String(pol || '').trim() + '||' + String(par || '').trim()] || null;
+  }
+
+  /* Corrige filas de otras hojas: solo campos de identificación desde Parcelas.
+     Laboreos NO recibe Comunidad. */
+  function syncRowFromParcelas(tableId, rowData) {
+    if (!rowData || !rowData.length) return rowData;
+    var pol, par, p;
+
+    if (tableId === 'laboreos-table') {
+      // Excel Laboreos: 0 Mun,1 Prov,2 Pol,3 Par,4 Nombre,5 Tipo,...
+      pol = rowData[2]; par = rowData[3];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var lab = rowData.slice();
+      lab[0] = p.municipio;   // NUNCA comunidad
+      lab[1] = p.provincia;
+      lab[2] = p.poligono;
+      lab[3] = p.parcela;
+      lab[4] = p.nombre;
+      lab[5] = p.tipo;
+      return lab;
+    }
+    if (tableId === 'poda-table') {
+      // Excel Poda: 0 Pol,1 Par,2 Nombre,3 TrabPor,4 Podado,5 Fecha
+      // Compatibilidad con formato antiguo (sin Pol): si solo hay 5 cols, Par está en 0
+      if (rowData.length <= 5 && (rowData[0] != null && rowData[1] != null)) {
+        // antiguo: Par, Nombre, TrabPor, Podado, Fecha
+        par = rowData[0];
+        // buscar por parcela sola
+        var found = null;
+        Object.keys(parcelsByPolPar).forEach(function (k) {
+          if (found) return;
+          if (k.split('||')[1] === String(par).trim()) found = parcelsByPolPar[k];
+        });
+        if (!found) {
+          // devolver en formato nuevo con pol vacío
+          return ['', rowData[0], rowData[1], rowData[2], rowData[3], rowData[4]];
+        }
+        return [found.poligono, found.parcela, found.nombre, rowData[2], rowData[3], rowData[4]];
+      }
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var poda = rowData.slice();
+      poda[0] = p.poligono;
+      poda[1] = p.parcela;
+      poda[2] = p.nombre;
+      return poda;
+    }
+    if (tableId === 'tratamientos-table') {
+      // 0 Pol,1 Par,2 Nombre,...
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var tr = rowData.slice();
+      tr[0] = p.poligono; tr[1] = p.parcela; tr[2] = p.nombre;
+      return tr;
+    }
+    if (tableId === 'recoleccion-table') {
+      // 0 Pol,1 Par,2 Nombre,3 Variedad,...
+      pol = rowData[0]; par = rowData[1];
+      p = findParcel(pol, par);
+      if (!p) return rowData;
+      var rec = rowData.slice();
+      rec[0] = p.poligono; rec[1] = p.parcela; rec[2] = p.nombre; rec[3] = p.variedad;
+      return rec;
+    }
+    return rowData;
+  }
+
   function processData(data) {
     var keys = Object.keys(data);
     function findKey(pred) {
@@ -598,11 +703,21 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     };
 
     var pr = parcelaKey && data[parcelaKey] ? data[parcelaKey] : [];
-    populateTable('parcelas-table', pr.length > 1 ? pr.slice(1) : []);
-    populateTable('laboreos-table', laboreoKey && data[laboreoKey] ? data[laboreoKey].slice(1) : []);
-    populateTable('poda-table', podaKey && data[podaKey] ? data[podaKey].slice(1) : []);
-    populateTable('tratamientos-table', tratamientoKey && data[tratamientoKey] ? data[tratamientoKey].slice(1) : []);
-    populateTable('recoleccion-table', recoleccionKey && data[recoleccionKey] ? data[recoleccionKey].slice(1) : []);
+    var prRows = pr.length > 1 ? pr.slice(1) : [];
+    buildParcelsIndex(prRows);
+
+    function synced(tableId, key) {
+      if (!key || !data[key]) return [];
+      return data[key].slice(1).map(function (row) {
+        return syncRowFromParcelas(tableId, row);
+      });
+    }
+
+    populateTable('parcelas-table', prRows);
+    populateTable('laboreos-table', synced('laboreos-table', laboreoKey));
+    populateTable('poda-table', synced('poda-table', podaKey));
+    populateTable('tratamientos-table', synced('tratamientos-table', tratamientoKey));
+    populateTable('recoleccion-table', synced('recoleccion-table', recoleccionKey));
   }
 
   function getExcelIndex(tableId, headerText) {
@@ -777,7 +892,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     var sizes = {
       'parcelas-table': 9,      // 0-8 (Link vacío en 5)
       'laboreos-table': 10,     // 0-9 (Laboreo vacío en 8)
-      'poda-table': 5,          // 0-4 (Podado vacío en 3)
+      'poda-table': 6,          // 0-5 (Podado vacío en 4)
       'tratamientos-table': 7,  // 0-6 (Tratamientos vacío en 5)
       'recoleccion-table': 8    // 0-7 (Recolección vacío en 6)
     };
