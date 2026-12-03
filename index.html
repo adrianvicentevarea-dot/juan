@@ -40,9 +40,8 @@ select:disabled{background:var(--input-disabled-bg)!important;border:1px solid t
 .btn-icon{background:#334155;border:none;color:#fff;width:28px;height:28px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:.85rem}
 .btn-icon.edit{background:#f59e0b}.btn-icon.save{background:var(--primary)}.btn-icon.cancel{background:#64748b}.btn-icon.delete{background:var(--accent-red)}
 .saving-msg{position:fixed;bottom:20px;right:20px;background:var(--primary);color:#fff;padding:10px 18px;border-radius:8px;font-weight:600;z-index:9998;display:none;box-shadow:0 4px 12px rgba(0,0,0,.3)}
-.trabajo-container{display:flex;flex-direction:column;gap:4px;min-width:160px}
-.trabajo-container select,.trabajo-container input{height:28px;min-width:140px}
 tr.editing td{height:auto;padding-top:8px;padding-bottom:8px}
+input.trabajo-input{min-width:140px}
 #load-error{display:none;text-align:center;max-width:420px;padding:0 20px}
 #load-error p{margin-bottom:12px;color:#fca5a5;font-size:1rem}
 .row-check{width:20px;height:20px;accent-color:var(--primary);cursor:pointer}
@@ -73,6 +72,11 @@ input.date-input::placeholder{color:#64748b;opacity:1}
   <button class="btn btn-danger" type="button" id="btn-bulk-delete">🗑️ Eliminar seleccionadas</button>
   <button class="btn btn-home" type="button" id="btn-bulk-cancel">Cancelar</button>
 </div>
+
+<!-- Sugerencias para "Trabajo realizado por" (un solo campo) -->
+<datalist id="trabajo-opciones">
+  <option value="Subempresa"></option>
+</datalist>
 
 <div class="container">
   <div id="view-home" class="view-section">
@@ -303,31 +307,7 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         if (input.classList.contains('date-input')) applyDateMask(input);
       }
       if (select) {
-        var opts = Array.from(select.options);
-        var found = opts.find(function (o) { return o.value === val; });
-        if (found) {
-          select.value = val;
-          var cont = td.querySelector('.trabajo-container');
-          if (cont) {
-            var customInput = cont.querySelector('input[type=text]');
-            if (customInput) {
-              customInput.style.display = 'none';
-              customInput.value = '';
-            }
-          }
-        } else if (val) {
-          select.value = '__custom__';
-          var cont2 = td.querySelector('.trabajo-container');
-          if (cont2) {
-            var customInput2 = cont2.querySelector('input[type=text]');
-            if (customInput2) {
-              customInput2.style.display = 'block';
-              customInput2.value = val;
-            }
-          }
-        } else {
-          select.value = '';
-        }
+        select.value = val || '';
       }
     });
   }
@@ -371,19 +351,6 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     tr.querySelectorAll('select').forEach(function (s) {
       s.disabled = true;
     });
-    // Compactar "Trabajo realizado por": si es texto custom, ocultar select y dejar solo el input
-    tr.querySelectorAll('.trabajo-container').forEach(function (c) {
-      var sel = c.querySelector('select');
-      var inp = c.querySelector('input[type=text]');
-      if (!sel || !inp) return;
-      if (sel.value === '__custom__' && inp.value) {
-        sel.style.display = 'none';
-        inp.style.display = 'block';
-      } else {
-        sel.style.display = 'block';
-        inp.style.display = 'none';
-      }
-    });
     tr.querySelectorAll('input.date-input').forEach(function (inp) {
       applyDateMask(inp);
     });
@@ -408,18 +375,6 @@ input.date-input::placeholder{color:#64748b;opacity:1}
     });
     tr.querySelectorAll('select').forEach(function (s) {
       s.disabled = false;
-    });
-    // En edición siempre mostrar el select; el input solo si es custom
-    tr.querySelectorAll('.trabajo-container').forEach(function (c) {
-      var sel = c.querySelector('select');
-      var inp = c.querySelector('input[type=text]');
-      if (!sel || !inp) return;
-      sel.style.display = 'block';
-      if (sel.value === '__custom__') {
-        inp.style.display = 'block';
-      } else {
-        inp.style.display = 'none';
-      }
     });
   }
 
@@ -665,13 +620,6 @@ input.date-input::placeholder{color:#64748b;opacity:1}
   function cellValue(td) {
     var select = td.querySelector('select');
     var input = td.querySelector('input[type=text]');
-    // Columna "Trabajo realizado por" o similares con select + texto
-    if (select && td.querySelector('.trabajo-container')) {
-      if (select.value === '__custom__') {
-        return input ? input.value : '';
-      }
-      return select.value;
-    }
     if (select) {
       return select.value;
     }
@@ -742,17 +690,9 @@ input.date-input::placeholder{color:#64748b;opacity:1}
             '<option value="Fungicida"' + (val === 'Fungicida' ? ' selected' : '') + '>Fungicida</option>' +
             '</select></td>';
         } else if (isTrabajoPor) {
-          var isSub = val === 'Subempresa';
-          var isCustom = val && val !== 'Subempresa';
-          // Mismo formato en todos los menús: select + input personalizado
-          html += '<td data-row="' + excelRow + '" data-col="' + col + '" data-header="' + h + '"><div class="trabajo-container">' +
-            '<select disabled>' +
-            '<option value="">-- Selecciona --</option>' +
-            '<option value="Subempresa"' + (isSub ? ' selected' : '') + '>Subempresa</option>' +
-            '<option value="__custom__"' + (isCustom ? ' selected' : '') + '>Escribir texto...</option>' +
-            '</select>' +
-            '<input type="text" value="' + (isCustom ? val.replace(/"/g, '&quot;') : '') + '" placeholder="Escribe aquí..." style="display:' + (isCustom ? 'block' : 'none') + '" disabled>' +
-            '</div></td>';
+          // Un solo campo: puedes elegir Subempresa de la lista o escribir cualquier texto
+          html += '<td data-row="' + excelRow + '" data-col="' + col + '" data-header="' + h + '">' +
+            '<input type="text" class="trabajo-input" list="trabajo-opciones" value="' + String(val).replace(/"/g, '&quot;') + '" placeholder="Subempresa o escribe..." disabled></td>';
         } else {
           var v = String(val);
           if (v.indexOf('T') > 0 && v.slice(-1) === 'Z') v = v.split('T')[0];
@@ -766,16 +706,6 @@ input.date-input::placeholder{color:#64748b;opacity:1}
       tbody.appendChild(tr);
       tr.querySelectorAll('input.date-input').forEach(function (inp) {
         applyDateMask(inp);
-      });
-      // Compactar filas: si trabajo es custom, mostrar solo el texto (sin select apilado)
-      tr.querySelectorAll('.trabajo-container').forEach(function (c) {
-        var sel = c.querySelector('select');
-        var inp = c.querySelector('input[type=text]');
-        if (!sel || !inp) return;
-        if (sel.value === '__custom__' && inp.value) {
-          sel.style.display = 'none';
-          inp.style.display = 'block';
-        }
       });
     });
     updateBulkBar();
@@ -818,9 +748,8 @@ input.date-input::placeholder{color:#64748b;opacity:1}
       } else if (isTrat) {
         html += '<td data-col="' + col + '" data-header="' + h + '"><select><option value="">-- Selecciona --</option><option value="Abonado">Abonado</option><option value="Insecticida">Insecticida</option><option value="Fungicida">Fungicida</option></select></td>';
       } else if (isTrabajoPor) {
-        html += '<td data-col="' + col + '" data-header="' + h + '"><div class="trabajo-container">' +
-          '<select><option value="">-- Selecciona --</option><option value="Subempresa">Subempresa</option><option value="__custom__">Escribir texto...</option></select>' +
-          '<input type="text" placeholder="Escribe aquí..." style="display:none"></div></td>';
+        html += '<td data-col="' + col + '" data-header="' + h + '">' +
+          '<input type="text" class="trabajo-input" list="trabajo-opciones" value="" placeholder="Subempresa o escribe..."></td>';
       } else {
         html += '<td data-col="' + col + '" data-header="' + h + '"><input type="text" value=""></td>';
       }
@@ -1039,20 +968,6 @@ input.date-input::placeholder{color:#64748b;opacity:1}
         else tr.classList.remove('row-selected');
       }
       updateBulkBar();
-      return;
-    }
-
-    // Select "Trabajo realizado por"
-    if (t.tagName === 'SELECT' && t.closest('.trabajo-container')) {
-      var c = t.closest('.trabajo-container');
-      var input = c.querySelector('input[type=text]');
-      if (t.value === '__custom__') {
-        input.style.display = 'block';
-        input.focus();
-      } else {
-        input.style.display = 'none';
-        input.value = '';
-      }
       return;
     }
   });
